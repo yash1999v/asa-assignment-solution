@@ -1,0 +1,69 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/cloudtriquetra/vulntracker-api
+  tag: "1.1.0"
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: vulntracker-api
+  automountServiceAccountToken: false
+
+service:
+  type: ClusterIP
+  port: 8000
+
+ingress:
+  enabled: true
+  className: nginx
+  host: vulntracker.internal.example.com
+  tlsSecretName: vulntracker-tls
+  allowedCidrs: "10.0.0.0/8"
+
+env:
+  VULNTRACKER_ENV: "production"
+  ALLOWED_ORIGINS: "https://vulntracker.internal.example.com"
+  NOTIFY_SERVICE_URL: "http://vulntracker-notify:3001"
+  SHARE_BASE_URL: "https://vulntracker.internal.example.com"
+
+# Secrets are sourced from an external secrets manager via External Secrets Operator
+externalSecrets:
+  enabled: true
+  secretStoreName: aws-secrets-manager
+  secretStoreKind: ClusterSecretStore
+  refreshInterval: 1h
+  remoteSecretName: prod/vulntracker/api
+  targetSecretName: vulntracker-api-secrets
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 10001
+  capabilities:
+    drop:
+      - ALL
+
+networkPolicy:
+  enabled: true
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+  notifyPodLabel: vulntracker-notify
+  postgresPort: 5432

@@ -1,0 +1,173 @@
+name: CI
+
+on:
+  push:
+    branches: ["*"]
+  pull_request:
+    branches: ["*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: pytest tests/ -v
+
+  test-notify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm install
+        working-directory: notify
+
+      - name: Run tests
+        run: npm test
+        working-directory: notify
+
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Bandit
+        run: pip install bandit
+
+      - name: Run Bandit SAST against app/
+        id: bandit
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          bandit -r app/ -f json -o reports/sast.bandit.json --severity-level medium
+
+      - name: Upload SAST report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sast.bandit.json
+          path: reports/sast.bandit.json
+
+      - name: Fail on HIGH severity findings
+        run: |
+          python3 -c '
+          import json, sys
+          data = json.load(open("reports/sast.bandit.json"))
+          highs = [r for r in data.get("results", []) if r.get("issue_severity") == "HIGH"]
+          print(f"Bandit HIGH severity findings: {len(highs)}")
+          sys.exit(1 if highs else 0)
+          '
+
+  sca:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy SCA against requirements.txt
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: requirements.txt
+          format: json
+          output: reports/sca.trivy.json
+          severity: CRITICAL,HIGH
+          exit-code: "0"
+
+      - name: Upload SCA report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sca.trivy.json
+          path: reports/sca.trivy.json
+
+      - name: Fail on CRITICAL or HIGH CVEs
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: requirements.txt
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+
+  container-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build VulnTracker container image
+        run: docker build -t vulntracker-api:ci .
+
+      - name: Run Trivy Container Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: vulntracker-api:ci
+          format: json
+          output: reports/container.trivy.json
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload Container Scan report
+        uses: actions/upload-artifact@v4
+        with:
+          name: container.trivy.json
+          path: reports/container.trivy.json
+
+      - name: Fail on CRITICAL or HIGH image vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: vulntracker-api:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  iac-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy IaC Config Scan on Dockerfile and Helm chart
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: json
+          output: reports/iac.trivy.json
+          severity: CRITICAL,HIGH
+          exit-code: "0"
+
+      - name: Upload IaC Scan report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iac.trivy.json
+          path: reports/iac.trivy.json
+
+      - name: Fail on CRITICAL or HIGH IaC misconfigurations
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
