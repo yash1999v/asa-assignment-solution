@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- Stage 1: Dependency builder ----
-FROM python:3.11.11-slim-bookworm AS builder
+FROM python:3.11.18-slim-trixie AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,19 +16,20 @@ RUN apt-get update && \
 
 COPY requirements.txt .
 RUN python -m venv /opt/venv && \
-    /opt/venv/bin/pip install --upgrade pip && \
+    /opt/venv/bin/pip install --upgrade pip setuptools wheel && \
     /opt/venv/bin/pip install -r requirements.txt
 
 # ---- Stage 2: Minimal hardened runtime ----
-FROM python:3.11.11-slim-bookworm AS runtime
+FROM python:3.11.18-slim-trixie AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
     DATABASE_URL="sqlite:////tmp/vulntracker.db"
 
-# Create dedicated non-root user and writable data directory
-RUN groupadd --gid 10001 appgroup && \
+# Patch system Python packaging tools and create dedicated non-root user
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
+    groupadd --gid 10001 appgroup && \
     useradd --uid 10001 --gid appgroup --shell /usr/sbin/nologin --create-home appuser
 
 WORKDIR /app
