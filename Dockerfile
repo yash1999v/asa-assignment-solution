@@ -16,8 +16,9 @@ RUN apt-get update && \
 
 COPY requirements.txt .
 RUN python -m venv /opt/venv && \
-    /opt/venv/bin/pip install --upgrade pip setuptools wheel && \
-    /opt/venv/bin/pip install -r requirements.txt
+    /opt/venv/bin/pip install --upgrade pip && \
+    /opt/venv/bin/pip install -r requirements.txt && \
+    /opt/venv/bin/pip uninstall -y pip setuptools wheel
 
 # ---- Stage 2: Minimal hardened runtime ----
 FROM python:3.11.18-slim-trixie AS runtime
@@ -27,8 +28,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     DATABASE_URL="sqlite:////tmp/vulntracker.db"
 
-# Patch system Python packaging tools and create dedicated non-root user
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
+# Apply OS security updates, remove build packaging tools from runtime, and create non-root user
+RUN apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    rm -rf /var/lib/apt/lists/* && \
+    python -m pip uninstall -y pip setuptools wheel && \
     groupadd --gid 10001 appgroup && \
     useradd --uid 10001 --gid appgroup --shell /usr/sbin/nologin --create-home appuser
 
