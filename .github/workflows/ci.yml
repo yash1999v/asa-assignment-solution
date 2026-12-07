@@ -88,7 +88,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run Trivy SCA against requirements.txt
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: requirements.txt
@@ -104,7 +104,7 @@ jobs:
           path: reports/sca.trivy.json
 
       - name: Fail on CRITICAL or HIGH CVEs
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: requirements.txt
@@ -120,7 +120,7 @@ jobs:
         run: docker build -t vulntracker-api:ci .
 
       - name: Run Trivy Container Scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: vulntracker-api:ci
           format: json
@@ -136,7 +136,7 @@ jobs:
           path: reports/container.trivy.json
 
       - name: Fail on CRITICAL or HIGH image vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: vulntracker-api:ci
           severity: CRITICAL,HIGH
@@ -149,7 +149,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run Trivy IaC Config Scan on Dockerfile and Helm chart
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
@@ -165,7 +165,7 @@ jobs:
           path: reports/iac.trivy.json
 
       - name: Fail on CRITICAL or HIGH IaC misconfigurations
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
